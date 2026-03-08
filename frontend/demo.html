@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice AI Agent Demo</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            justify-content: center;
+        }
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+        .record-btn {
+            background-color: #e74c3c;
+            color: white;
+        }
+        .record-btn:hover {
+            background-color: #c0392b;
+        }
+        .record-btn.recording {
+            background-color: #27ae60;
+        }
+        .stop-btn {
+            background-color: #3498db;
+            color: white;
+        }
+        .stop-btn:hover {
+            background-color: #2980b9;
+        }
+        .status {
+            text-align: center;
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 5px;
+            background-color: #ecf0f1;
+        }
+        .transcript {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+            border-left: 4px solid #3498db;
+        }
+        .response {
+            background: #e8f5e8;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+            border-left: 4px solid #27ae60;
+        }
+        .latency {
+            background: #fff3cd;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+            border-left: 4px solid #ffc107;
+            font-family: monospace;
+            font-size: 14px;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+            border-left: 4px solid #dc3545;
+        }
+        .language-selector {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .info {
+            background: #d1ecf1;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            border-left: 4px solid #17a2b8;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🤖 Voice AI Agent Demo</h1>
+        
+        <div class="info">
+            <strong>Instructions:</strong><br>
+            1. Click "Start Recording" to begin voice interaction<br>
+            2. Speak clearly in English, Hindi, or Tamil<br>
+            3. Click "Stop Recording" when finished<br>
+            4. View transcription and AI response below<br>
+            5. Listen to audio response
+        </div>
+
+        <div class="language-selector">
+            <label for="language">Preferred Language: </label>
+            <select id="language">
+                <option value="en">English</option>
+                <option value="hi">हिन्दी (Hindi)</option>
+                <option value="ta">தமிழ் (Tamil)</option>
+            </select>
+        </div>
+
+        <div class="controls">
+            <button id="recordBtn" class="record-btn">🎤 Start Recording</button>
+            <button id="stopBtn" class="stop-btn" disabled>⏹️ Stop Recording</button>
+        </div>
+
+        <div class="controls" style="margin-top: 10px;">
+            <input type="text" id="textInput" placeholder="Type your message here..." style="padding: 10px; border-radius: 5px; border: 1px solid #ddd; width: 300px; margin-right: 10px;">
+            <button id="textBtn" class="record-btn" style="background-color: #3498db;">📝 Send Text</button>
+        </div>
+
+        <div id="status" class="status">Ready to record</div>
+
+        <div id="transcriptSection" style="display: none;">
+            <h3>📝 Transcription:</h3>
+            <div id="transcript" class="transcript"></div>
+        </div>
+
+        <div id="responseSection" style="display: none;">
+            <h3>🤖 AI Response:</h3>
+            <div id="response" class="response"></div>
+        </div>
+
+        <div id="latencySection" style="display: none;">
+            <h3>⚡ Performance Metrics:</h3>
+            <div id="latency" class="latency"></div>
+        </div>
+
+        <div id="errorSection" style="display: none;">
+            <h3>❌ Error:</h3>
+            <div id="error" class="error"></div>
+        </div>
+    </div>
+
+    <script>
+        class VoiceAIDemo {
+            constructor() {
+                this.websocket = null;
+                this.mediaRecorder = null;
+                this.audioChunks = [];
+                this.sessionId = this.generateSessionId();
+                
+                this.initializeElements();
+                this.setupEventListeners();
+            }
+
+            generateSessionId() {
+                return 'demo_' + Math.random().toString(36).substr(2, 9);
+            }
+
+            initializeElements() {
+                this.recordBtn = document.getElementById('recordBtn');
+                this.stopBtn = document.getElementById('stopBtn');
+                this.textBtn = document.getElementById('textBtn');
+                this.textInput = document.getElementById('textInput');
+                this.status = document.getElementById('status');
+                this.transcript = document.getElementById('transcript');
+                this.response = document.getElementById('response');
+                this.latency = document.getElementById('latency');
+                this.error = document.getElementById('error');
+                this.languageSelect = document.getElementById('language');
+                
+                this.transcriptSection = document.getElementById('transcriptSection');
+                this.responseSection = document.getElementById('responseSection');
+                this.latencySection = document.getElementById('latencySection');
+                this.errorSection = document.getElementById('errorSection');
+            }
+
+            setupEventListeners() {
+                this.recordBtn.addEventListener('click', () => this.startRecording());
+                this.stopBtn.addEventListener('click', () => this.stopRecording());
+                this.textBtn.addEventListener('click', () => this.sendTextInput());
+            }
+
+            async sendTextInput() {
+                const text = this.textInput.value.trim();
+                if (!text) {
+                    this.showError('Please enter some text');
+                    return;
+                }
+                
+                this.updateStatus('Sending text...');
+                await this.connectWebSocket();
+                
+                // Send text as JSON
+                this.websocket.send(JSON.stringify({
+                    type: 'text',
+                    text: text,
+                    language: this.languageSelect.value
+                }));
+                
+                // Clear input
+                this.textInput.value = '';
+                
+                // Show what was sent
+                this.showTranscript(text);
+                this.showResponse(`Text sent: "${text}"`);
+            }
+
+            async startRecording() {
+                try {
+                    this.hideError();
+                    this.updateStatus('Requesting microphone access...');
+                    
+                    const stream = await navigator.mediaDevices.getUserMedia({ 
+                        audio: {
+                            sampleRate: 16000,
+                            channelCount: 1,
+                            echoCancellation: false,
+                            noiseSuppression: false,
+                            autoGainControl: false
+                        } 
+                    });
+                    
+                    // Use simple WebM format
+                    this.mediaRecorder = new MediaRecorder(stream, {
+                        mimeType: 'audio/webm'
+                    });
+                    this.audioChunks = [];
+                    
+                    this.mediaRecorder.ondataavailable = (event) => {
+                        if (event.data.size > 0) {
+                            this.audioChunks.push(event.data);
+                            console.log(`Audio chunk received: ${event.data.size} bytes`);
+                        }
+                    };
+                    
+                    this.mediaRecorder.onstop = () => {
+                        console.log(`Total audio data: ${this.audioChunks.length} chunks`);
+                        this.processAudio();
+                    };
+                    
+                    // Record for maximum 3 seconds
+                    this.mediaRecorder.start();
+                    this.recordBtn.disabled = true;
+                    this.recordBtn.classList.add('recording');
+                    this.recordBtn.textContent = '🔴 Recording (3s)...';
+                    this.stopBtn.disabled = false;
+                    this.updateStatus('Recording... Speak clearly!');
+                    
+                    // Auto-stop after 3 seconds
+                    setTimeout(() => {
+                        if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+                            this.stopRecording();
+                        }
+                    }, 3000);
+                    
+                } catch (error) {
+                    this.showError('Failed to access microphone: ' + error.message);
+                }
+            }
+
+            stopRecording() {
+                if (this.mediaRecorder && this.mediaRecorder.state === 'recording') {
+                    this.mediaRecorder.stop();
+                    this.mediaRecorder.stream.getTracks().forEach(track => track.stop());
+                    
+                    this.recordBtn.disabled = false;
+                    this.recordBtn.classList.remove('recording');
+                    this.recordBtn.textContent = '🎤 Start Recording';
+                    this.stopBtn.disabled = true;
+                    this.updateStatus('Processing audio...');
+                }
+            }
+
+            async processAudio() {
+                try {
+                    this.updateStatus('Connecting to server...');
+                    await this.connectWebSocket();
+                    
+                    const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
+                    const audioArrayBuffer = await audioBlob.arrayBuffer();
+                    
+                    this.updateStatus('Sending audio to server...');
+                    console.log('Sending audio data:', audioArrayBuffer.byteLength, 'bytes');
+                    
+                    // Send audio data
+                    this.websocket.send(audioArrayBuffer);
+                    
+                } catch (error) {
+                    this.showError('Failed to process audio: ' + error.message);
+                    this.updateStatus('Ready to record');
+                }
+            }
+
+            async connectWebSocket() {
+                // Close existing connection if any
+                if (this.websocket && this.websocket.readyState === WebSocket.OPEN) {
+                    this.websocket.close();
+                }
+                
+                return new Promise((resolve, reject) => {
+                    const wsUrl = `ws://localhost:8000/ws/${this.sessionId}`;
+                    this.websocket = new WebSocket(wsUrl);
+                    
+                    this.websocket.onopen = () => {
+                        console.log('WebSocket connected');
+                        resolve();
+                    };
+                    
+                    this.websocket.onerror = (error) => {
+                        console.error('WebSocket error:', error);
+                        reject(error);
+                    };
+                    
+                    this.websocket.onmessage = (event) => {
+                        this.handleWebSocketMessage(event);
+                    };
+                    
+                    this.websocket.onclose = () => {
+                        console.log('WebSocket disconnected');
+                    };
+                    
+                    // Timeout after 5 seconds
+                    setTimeout(() => {
+                        if (this.websocket.readyState !== WebSocket.OPEN) {
+                            reject(new Error('WebSocket connection timeout'));
+                        }
+                    }, 5000);
+                });
+            }
+
+            handleWebSocketMessage(event) {
+                try {
+                    const data = JSON.parse(event.data);
+                    
+                    if (data.text) {
+                        this.showTranscript(data.text);
+                    }
+                    
+                    if (data.latency) {
+                        this.showLatency(data.latency);
+                    }
+                    
+                    if (data.intent) {
+                        console.log('Detected intent:', data.intent);
+                    }
+                    
+                    this.updateStatus('Ready to record');
+                    
+                } catch (error) {
+                    // If it's not JSON, it might be audio data
+                    console.log('Received audio data');
+                    this.playAudio(event.data);
+                }
+            }
+
+            showTranscript(text) {
+                this.transcript.textContent = text;
+                this.transcriptSection.style.display = 'block';
+            }
+
+            showResponse(text) {
+                this.response.textContent = text;
+                this.responseSection.style.display = 'block';
+            }
+
+            showError(message) {
+                this.error.textContent = message;
+                this.errorSection.style.display = 'block';
+            }
+
+            hideError() {
+                this.errorSection.style.display = 'none';
+            }
+
+            showLatency(metrics) {
+                const latencyHtml = `
+                    STT: ${(metrics.stt_latency * 1000).toFixed(0)}ms<br>
+                    Language Detection: ${(metrics.lang_detection_latency * 1000).toFixed(0)}ms<br>
+                    LLM: ${(metrics.llm_latency * 1000).toFixed(0)}ms<br>
+                    Tool: ${(metrics.tool_latency * 1000).toFixed(0)}ms<br>
+                    TTS: ${(metrics.tts_latency * 1000).toFixed(0)}ms<br>
+                    <strong>Total: ${(metrics.total_latency * 1000).toFixed(0)}ms</strong>
+                `;
+                this.latency.innerHTML = latencyHtml;
+                this.latencySection.style.display = 'block';
+            }
+
+            updateStatus(message) {
+                this.status.textContent = message;
+            }
+
+            async playAudio(audioData) {
+                try {
+                    const audioBlob = new Blob([audioData], { type: 'audio/mpeg' });
+                    const audioUrl = URL.createObjectURL(audioBlob);
+                    const audio = new Audio(audioUrl);
+                    
+                    audio.onended = () => {
+                        URL.revokeObjectURL(audioUrl);
+                    };
+                    
+                    await audio.play();
+                    
+                    // Show response text after audio plays
+                    this.showResponse("Audio response played successfully");
+                    
+                } catch (error) {
+                    console.error('Failed to play audio:', error);
+                    this.showError('Failed to play audio response');
+                }
+            }
+        }
+
+        // Initialize the demo when page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new VoiceAIDemo();
+        });
+    </script>
+</body>
+</html>
